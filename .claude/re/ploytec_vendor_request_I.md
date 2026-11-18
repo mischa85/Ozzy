@@ -65,6 +65,9 @@ bit 0x04 → digital lock (confirmed via (byte & 0x04) != 0; triggers re-read af
 |--------|--------|----------|-------|
 | DB4 (fw 1.4.1) | 0x92 | 0x80 + 0x10 + 0x02 | After confirm → 0xB2 (adds 0x20) |
 | DB2 (from capture) | 0x12 | 0x10 + 0x02 | After confirm → 0x32 (adds 0x20) |
+| Xone:DX (fw 1.2.0, #101) | 0x92 / 0xB2 | as the DB4 | 0xB2 at start when it kept 0x20 from before |
+
+The powerup value is only the value after a power cycle: a device plugged in while it was already powered on keeps 0x20 from the last confirm and reads 0xB2 at start (seen on the DB4 by the maintainer, and on the DX in #101's logs between boots of one evening). So 0xB2 at start says nothing about the device's health.
 
 Both devices are USB High Speed, yet only the DB4 has bit 7 (0x80) set. This means
 bit 7 is NOT "USB High Speed" as the legacy driver naming suggested — it's something

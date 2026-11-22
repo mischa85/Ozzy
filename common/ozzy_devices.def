@@ -376,6 +376,16 @@ OZZY_DEVICE(TascamUS366, 0x0644, 0x8041, "Tascam US-366", PLOYTEC_US3XX, 4, 6,
 	    OZZY_QUIRK_US366_ROUTING, OZZY_NO_LATENCY)
 #endif
 
+/* US-1200 (#91), from nickp405's capture of Tascam's Windows driver (.claude/re/tascam_us366.md):
+ * the US-366's descriptors, isochronous both ways; in Tascam's "Multitrack" mixer mode, which
+ * Ozzy picks, 6 in / 2 out ("Stereo Mixed Mode" is 2 in). 44.1 kHz on the wire, 96 kHz from
+ * Tascam's spec, 48 kHz as the US-366; 88.2 kHz unknown. Untested on hardware. */
+#ifndef OZZY_DISABLE_TascamUS1200
+OZZY_DEVICE(TascamUS1200, 0x0644, 0x8046, "Tascam US-1200", PLOYTEC_US3XX, 6, 2,
+	    OZZY_RATE_44K1 | OZZY_RATE_48K | OZZY_RATE_96K, EXPERIMENTAL,
+	    OZZY_QUIRK_US1200, OZZY_NO_LATENCY)
+#endif
+
 /*
  * Smyth Research Realiser A16 3.4.13 kext (Ploytec, no kConfigurationData): 2 in / 16 out from the
  * fallback table (dmaEncode16). No device-specific requests that change Ozzy's handshake (the

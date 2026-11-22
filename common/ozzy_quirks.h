@@ -169,6 +169,14 @@ enum ozzy_quirk {
 	 * digital out (4 in / 6 out); with digital in Ozzy sends Tascam's block as captured.
 	 */
 	OZZY_QUIRK_US366_ROUTING = 1u << 22,
+
+	/*
+	 * Tascam US-1200: the US3XX engine's US-1200 variant. The host picks the mixer mode (Ozzy:
+	 * Multitrack, 6 in / 2 out, 'I' wIndex 0 written with bits 3-4 clear), and its own handshake
+	 * (ploytec_us1200_handshake: one SET_CUR pair, the 'T' level, its 'M' block, no 'B', no
+	 * S/PDIF). From nickp405's capture (.claude/re/tascam_us366.md).
+	 */
+	OZZY_QUIRK_US1200 = 1u << 23,
 };
 
 #endif /* OZZY_QUIRKS_H */

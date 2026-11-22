@@ -800,3 +800,83 @@ err:
 	hs_log(ops, ctx, true, "US3XX handshake failed at step %d (ret=%d)", step, ret);
 	return ret;
 }
+
+/* --- Tascam US-1200 (US3XX family, host-picked mixer mode) --- */
+
+static const uint8_t us1200_mixer[PLOYTEC_US3XX_MIXER_SIZE] = {
+	0x2d, 0x41, 0x2d, 0x41, 0x2d, 0x41, 0x2d, 0x41, 0x2d, 0x41, 0x2d, 0x41, 0x00, 0x00, 0x00, 0x00,
+	0x2d, 0x41, 0x2d, 0x41, 0x2d, 0x41, 0x2d, 0x41, 0x2d, 0x41, 0x2d, 0x41, 0x00, 0x00, 0x00, 0x00,
+	0x7f, 0xff, 0x7f, 0xff, 0x10, 0x40, 0x10, 0x40, 0x40, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x35, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+
+void ploytec_us1200_mixer_block(uint8_t block[PLOYTEC_US3XX_MIXER_SIZE])
+{
+	unsigned int i;
+
+	for (i = 0; i < PLOYTEC_US3XX_MIXER_SIZE; i++)
+		block[i] = us1200_mixer[i];
+}
+
+int ploytec_us1200_handshake(const struct ploytec_host_ops *ops, void *ctx, uint32_t rate,
+			     const uint8_t *mixer, struct ploytec_us3xx_info *info)
+{
+	const struct ploytec_rate_endpoints *eps = &ploytec_us3xx_rate_endpoints;
+	uint8_t want;
+	int step = 0;
+	int ret;
+
+	hs_log(ops, ctx, false, "--- begin US-1200 handshake ---");
+
+	hs_log(ops, ctx, false, "[%d/5] reading firmware version...", ++step);
+	ret = hs_read_firmware(ops, ctx, &info->firmware);
+	if (ret < 0)
+		goto err;
+
+	hs_log(ops, ctx, false, "[%d/5] reading the channel config and the selector...", ++step);
+	ret = ploytec_us3xx_read_config(ops, ctx, &info->config);
+	if (ret < 0)
+		goto err;
+	ret = hs_read_status(ops, ctx, &info->selector);
+	if (ret < 0)
+		goto err;
+	want = ploytec_us1200_selector(info->selector);
+	hs_log(ops, ctx, false, "channel config 0x%02X, selector 0x%02X%s", info->config, info->selector,
+	       want != info->selector ? ", writing it for Multitrack" : "");
+	if (want != info->selector) {
+		ret = hs_write_i(ops, ctx, PLOYTEC_REG_AJ_INPUT_SEL, want);
+		if (ret < 0)
+			goto err;
+	}
+
+	hs_log(ops, ctx, false, "[%d/5] reading current sample rate...", ++step);
+	ret = hs_read_rate(ops, ctx, &info->boot_rate);
+	if (ret < 0)
+		goto err;
+
+	/* The level before the rate, as the Windows driver does at every start */
+	ret = ops->control(ctx, PLOYTEC_REQTYPE_VENDOR_OUT, PLOYTEC_CMD_US1200_LEVEL, PLOYTEC_US1200_LEVEL_FULL,
+			   PLOYTEC_US1200_LEVEL_MULTITRACK, 0, 0);
+	if (ret < 0)
+		goto err;
+
+	hs_log(ops, ctx, false, "[%d/5] setting sample rate to %u Hz...", ++step, rate);
+	ret = hs_set_rate(ops, ctx, rate, eps);
+	if (ret < 0)
+		goto err;
+
+	hs_log(ops, ctx, false, "[%d/5]%s", ++step, mixer ? " mixer table..." : " (mixer table unchanged)");
+	if (mixer) {
+		ret = hs_write_block(ops, ctx, PLOYTEC_CMD_MIXER, mixer, PLOYTEC_US3XX_MIXER_SIZE);
+		if (ret < 0)
+			goto err;
+	}
+
+	info->rate = rate;
+	hs_log(ops, ctx, false, "--- US-1200 handshake complete ---");
+	return 0;
+
+err:
+	hs_log(ops, ctx, true, "US-1200 handshake failed at step %d (ret=%d)", step, ret);
+	return ret;
+}

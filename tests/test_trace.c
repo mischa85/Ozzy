@@ -25,9 +25,11 @@
 struct fill_state {
 	uint32_t counter[256];
 	bool usb_midi;   /* MIDI IN as USB-MIDI event packets */
+	uint32_t in_frame;   /* bytes per PCM in frame */
 };
 
 #define US366_IN_FRAME   12   /* 4 channels S24_3LE */
+#define US1200_IN_FRAME  18   /* 6 channels S24_3LE (Multitrack) */
 #define US366_IN_UFRAME  6    /* frames per microframe at 48 kHz */
 
 static void fill(struct fake_xfer *x, void *arg)
@@ -43,7 +45,7 @@ static void fill(struct fake_xfer *x, void *arg)
 				/* PCM in: 6 frames, every 7th packet short by one, every 11th failed */
 				uint32_t n = st->counter[x->pipe]++;
 
-				x->packets[k].actual = (US366_IN_UFRAME - (n % 7 == 3)) * US366_IN_FRAME;
+				x->packets[k].actual = (US366_IN_UFRAME - (n % 7 == 3)) * st->in_frame;
 				x->packets[k].status = n % 11 == 5 ? -71 : 0;
 				for (i = 0; i < x->packets[k].actual; i++)
 					b[i] = (uint8_t)(n * 29 + i * 3 + 1);
@@ -106,6 +108,13 @@ static void run(uint16_t vid, uint16_t pid, int setting, int value, const uint8_
 	fake_bus_init(&fb, &shm, rings, stdout);
 	st.usb_midi = model->family == OZZY_FAMILY_PLOYTEC_US3XX;
 	fb.i_reg[1] = 0x0F;   /* the US-366's channel config in the capture (others don't read it) */
+	st.in_frame = US366_IN_FRAME;
+	if (model->quirks & OZZY_QUIRK_US1200) {
+		/* nickp405's capture: config 0x07, and the selector Stereo Mixed Mode left (0x12) */
+		fb.i_reg[1] = 0x07;
+		fb.i_reg[0] = 0x12;
+		st.in_frame = US1200_IN_FRAME;
+	}
 
 	printf("== %s%s\n", model->name, rings ? "" : " (no rings)");
 	e = ozzy_engine_init(malloc(ozzy_engine_size(model)), model);
@@ -188,5 +197,6 @@ int main(void)
 	run(0x0A4A, 0x001E, -1, 0, none, true);
 	run(0x0644, 0x8041, -1, 0, us366, true);
 	run(0x0644, 0x8041, -1, 0, us366, false);
+	run(0x0644, 0x8046, -1, 0, us366, true);   /* the US-1200 has the US-366's descriptors */
 	return 0;
 }

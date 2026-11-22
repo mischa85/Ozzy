@@ -222,6 +222,53 @@ static void pump_midi_out(struct ploytec_us3xx_engine *ue)
 
 /* --- The engine --- */
 
+/*
+ * us366_handshake - The US-366's: the 'M' block for the front panel's mode and the routing
+ * settings (sent when it changed), and the channels that mode gives. Without a probe the
+ * channels stay the row's, and the start's check refuses another mode.
+ */
+static bool us366_handshake(struct ploytec_us3xx_engine *ue, uint8_t mixer[PLOYTEC_US3XX_MIXER_SIZE], bool *send_mixer,
+			    struct ploytec_us3xx_info *hs, uint32_t *in_channels, uint32_t *out_channels)
+{
+	struct ozzy_engine *e = &ue->base;
+	uint8_t config = ue->config;
+
+	if (!ue->probed && ploytec_us3xx_read_config(&ploytec_bus_host_ops, (void *)e->bus, &config) < 0)
+		return false;
+	ploytec_us366_mixer_block(mixer, config,
+				  ploytec_us366_routing(e->settings.value[OZZY_SETTING_US366_LINE_12],
+							e->settings.value[OZZY_SETTING_US366_DIGITAL],
+							e->settings.value[OZZY_SETTING_US366_LINE_34]));
+	*send_mixer = !ue->mixer_sent || memcmp(mixer, ue->mixer_last, PLOYTEC_US3XX_MIXER_SIZE) != 0;
+	if (ploytec_us3xx_handshake(&ploytec_bus_host_ops, (void *)e->bus, ozzy_engine_start_rate(e, ue->default_rate),
+				    *send_mixer ? mixer : NULL, !ue->mixer_sent, hs) < 0)
+		return false;
+	/* The front panel sets the channels, and the platform built its PCM devices for the mode
+	 * probe read: a switch flipped since then takes a replug */
+	ploytec_us366_channels(hs->config, in_channels, out_channels);
+	hs->selector = ploytec_us3xx_selector(hs->selector, hs->config);
+	return true;
+}
+
+/*
+ * us1200_handshake - The US-1200's: Multitrack, the host's pick, so the row's 6 in / 2 out
+ * whatever mode the device ran in before, and Tascam's 'M' block (sent when it changed).
+ */
+static bool us1200_handshake(struct ploytec_us3xx_engine *ue, uint8_t mixer[PLOYTEC_US3XX_MIXER_SIZE], bool *send_mixer,
+			     struct ploytec_us3xx_info *hs, uint32_t *in_channels, uint32_t *out_channels)
+{
+	struct ozzy_engine *e = &ue->base;
+
+	ploytec_us1200_mixer_block(mixer);
+	*send_mixer = !ue->mixer_sent || memcmp(mixer, ue->mixer_last, PLOYTEC_US3XX_MIXER_SIZE) != 0;
+	if (ploytec_us1200_handshake(&ploytec_bus_host_ops, (void *)e->bus, ozzy_engine_start_rate(e, ue->default_rate),
+				     *send_mixer ? mixer : NULL, hs) < 0)
+		return false;
+	hs->selector = ploytec_us1200_selector(hs->selector);
+	ploytec_us1200_channels(hs->selector, in_channels, out_channels);
+	return true;
+}
+
 static bool us3xx_start(struct ozzy_engine *e)
 {
 	struct ploytec_us3xx_engine *ue = to_us3xx(e);
@@ -229,9 +276,9 @@ static bool us3xx_start(struct ozzy_engine *e)
 	const struct ozzy_device *model = e->model;
 	struct ploytec_us3xx_info hs;
 	struct ozzy_clock_status clock = { 0 };
-	uint8_t mixer[PLOYTEC_US3XX_MIXER_SIZE], config;
+	uint8_t mixer[PLOYTEC_US3XX_MIXER_SIZE];
 	uint32_t in_channels, out_channels, slot;
-	bool send_mixer;
+	bool send_mixer, ok;
 
 	if (!shm)
 		return false;
@@ -254,26 +301,16 @@ static bool us3xx_start(struct ozzy_engine *e)
 	/* 2. The handshake; a restart settles first and selects the interfaces again */
 	if (ue->streamed)
 		ploytec_restart_settle(e);
-	/* The 'M' block for the front panel's mode and the routing settings; sent when it changed.
-	 * Without a probe the channels stay the row's, and the check below refuses another mode. */
-	config = ue->config;
-	if (!ue->probed && ploytec_us3xx_read_config(&ploytec_bus_host_ops, (void *)e->bus, &config) < 0)
-		return false;
-	ploytec_us366_mixer_block(mixer, config,
-				  ploytec_us366_routing(e->settings.value[OZZY_SETTING_US366_LINE_12],
-							e->settings.value[OZZY_SETTING_US366_DIGITAL],
-							e->settings.value[OZZY_SETTING_US366_LINE_34]));
-	send_mixer = !ue->mixer_sent || memcmp(mixer, ue->mixer_last, sizeof(mixer)) != 0;
 	memset(&hs, 0, sizeof(hs));
-	if (ploytec_us3xx_handshake(&ploytec_bus_host_ops, (void *)e->bus, ozzy_engine_start_rate(e, ue->default_rate),
-				    send_mixer ? mixer : NULL, !ue->mixer_sent, &hs) < 0)
+	if (model->quirks & OZZY_QUIRK_US1200)
+		ok = us1200_handshake(ue, mixer, &send_mixer, &hs, &in_channels, &out_channels);
+	else
+		ok = us366_handshake(ue, mixer, &send_mixer, &hs, &in_channels, &out_channels);
+	if (!ok)
 		return false;
 	ue->mixer_sent = true;
 	if (send_mixer)
 		memcpy(ue->mixer_last, mixer, sizeof(mixer));
-	/* The front panel sets the channels, and the platform built its PCM devices for the mode
-	 * probe read: a switch flipped since then takes a replug */
-	ploytec_us366_channels(hs.config, &in_channels, &out_channels);
 	if (in_channels != e->in_channels || out_channels != e->out_channels) {
 		ploytec_log("us3xx: the front panel's mode (0x%02X) now sends %u in / %u out, but Ozzy set up %u in / %u out: replug the device",
 			    hs.config, in_channels, out_channels, e->in_channels, e->out_channels);
@@ -291,7 +328,7 @@ static bool us3xx_start(struct ozzy_engine *e)
 	e->report.firmware[2] = hs.firmware.minor;
 	e->report.boot_rate = hs.boot_rate;
 	e->report.input_selector_valid = true;
-	e->report.input_selector = ploytec_us3xx_selector(hs.selector, hs.config);
+	e->report.input_selector = hs.selector;
 	e->report.output = OZZY_INFO_OUTPUT_ISOC;
 	e->report.feedback = OZZY_INFO_FEEDBACK_NONE;
 	e->report.in_flight[OZZY_PIPE_PCM_OUT] = ISOC_OUT_TRANSFERS;
@@ -413,6 +450,12 @@ static bool us3xx_probe(struct ozzy_engine *e)
 {
 	struct ploytec_us3xx_engine *ue = (struct ploytec_us3xx_engine *)e;
 	uint32_t in_channels, out_channels;
+
+	/* The US-1200's mode is the host's (Multitrack): the row's channels, nothing to read */
+	if (e->model->quirks & OZZY_QUIRK_US1200) {
+		ue->probed = true;
+		return true;
+	}
 
 	if (ploytec_us3xx_read_config(&ploytec_bus_host_ops, (void *)e->bus, &ue->config) < 0) {
 		ploytec_log("us3xx: reading the front panel's mode failed");

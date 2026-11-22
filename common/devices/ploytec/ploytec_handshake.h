@@ -150,6 +150,24 @@ static inline uint8_t ploytec_us366_routing(uint8_t line_12, uint8_t digital, ui
 int ploytec_us3xx_handshake(const struct ploytec_host_ops *ops, void *ctx, uint32_t rate,
 			    const uint8_t *mixer, bool reverb, struct ploytec_us3xx_info *info);
 
+/*
+ * ploytec_us1200_mixer_block - The 'M' block Tascam's Windows driver sent a US-1200 at a start
+ * in Multitrack mode (nickp405's capture, .claude/re/tascam_us366.md): Q15 input gains, levels,
+ * byte 56 0x35. Sent as captured; what most values do is open.
+ */
+void ploytec_us1200_mixer_block(uint8_t block[PLOYTEC_US3XX_MIXER_SIZE]);
+
+/*
+ * ploytec_us1200_handshake - Arm a Tascam US-1200 for streaming at @rate Hz in Multitrack mode,
+ * as Tascam's Windows driver restarted it in nickp405's capture: 'V'; 'I' wIndex 1 and 0, the
+ * selector written with bits 3-4 clear (ploytec_us1200_selector); GET_CUR; 'T' full level;
+ * one SET_CUR pair to 0x81 and 0x02; the 'M' block @mixer (NULL: none). No 'B' (the capture
+ * sent it only from the effects panel) and no S/PDIF (the US-1200 has none). @info->selector is
+ * the byte read. Returns 0 or a negative errno.
+ */
+int ploytec_us1200_handshake(const struct ploytec_host_ops *ops, void *ctx, uint32_t rate,
+			     const uint8_t *mixer, struct ploytec_us3xx_info *info);
+
 #ifdef __cplusplus
 }
 #endif

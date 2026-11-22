@@ -197,6 +197,25 @@ static inline uint8_t ploytec_us3xx_selector(uint8_t sel, uint8_t config)
 }
 
 /*
+ * ploytec_us1200_selector - The AJ input selector a Tascam US-1200 gets in Tascam's "Multitrack"
+ * mixer mode: the byte read with bits 3-4 clear. On the US-1200 the host picks the mode (its
+ * 'I' wIndex 1 reads 0x07 either way); Tascam's Windows driver wrote 0x02 for Multitrack (6 in /
+ * 2 out) and 0x12, the bypass bit, for "Stereo Mixed Mode" (2 in / 2 out).
+ */
+static inline uint8_t ploytec_us1200_selector(uint8_t sel)
+{
+	return (uint8_t)(sel & ~PLOYTEC_US3XX_WRITABLE_MASK);
+}
+
+/* ploytec_us1200_channels - The US-1200's PCM channels with selector @sel: bypass 2 in / 2 out,
+ * else 6 in / 2 out (the official kext's readUS3XXChannelConfig, and nickp405's capture) */
+static inline void ploytec_us1200_channels(uint8_t sel, uint32_t *in, uint32_t *out)
+{
+	*in = sel & PLOYTEC_US3XX_MIXER_BYPASS_BIT ? 2 : 6;
+	*out = 2;
+}
+
+/*
  * ploytec_us366_channels - The US-366's PCM channels in the mode @config ('I' wIndex 1) says,
  * as the official readUS3XXChannelConfig picks them: bypass 2 in / 2 out, else 6 out / 4 in with
  * the width bit (digital out, 0x0F) or 4 out / 6 in without (digital in, 0x03). Both of those

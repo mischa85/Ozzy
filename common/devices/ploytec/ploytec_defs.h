@@ -151,6 +151,13 @@ enum ploytec_wm8776_bits {
 #define PLOYTEC_US3XX_MIXER_SIZE    64
 #define PLOYTEC_US3XX_REVERB_SIZE   256
 
+/* 'T' (US-1200): a level in wValue (Q15, 0x7FFF full) for a target in wIndex, no data phase.
+ * Tascam's Windows driver sent 0x7FFF to 0x0C before the rate in multitrack mode (0x4C in stereo
+ * mixed mode) and ramps to 0x0C as a volume moves (.claude/re/tascam_us366.md, US-1200) */
+#define PLOYTEC_CMD_US1200_LEVEL    0x54
+#define PLOYTEC_US1200_LEVEL_MULTITRACK 0x000C
+#define PLOYTEC_US1200_LEVEL_FULL   0x7FFF
+
 /* SET_CUR sample rate endpoint addresses (wIndex field) */
 #define PLOYTEC_EP_RATE_IN          0x0086
 #define PLOYTEC_EP_RATE_OUT         0x0005

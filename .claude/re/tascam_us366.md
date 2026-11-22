@@ -154,3 +154,42 @@ Family `PLOYTEC_US3XX` (`engine/devices/ploytec/ploytec_us3xx_engine.c`), row `T
 
 To find out on hardware: whether the device streams without 'M' / 'B' state from Windows, the
 input's offset against the output, whether 'M' byte 56 = 0x2D gives six straight outputs.
+
+## Tascam US-1200 (0644:8046, nickp405, 2026-11-18, #91)
+
+Source: nickp405's USBPcap captures of Tascam's Windows driver (`captures/us1200_nickp405/`: `us1200.pcapng` 181 s with streaming, `us1200-control.pcapng` the same session's control traffic, `monmix.pcapng` 69 s of a monitor mix being moved), and Tascam's Mac driver 3.4.13 in `OEM_DRIVERS/Tascam_US-1200/` (its Mixer Panel's `US1200Controls.plist`). The captures start with the device already running: no attach, no 'V'. Analysed 2026-11-22; Ozzy drives it since then (untested on hardware, see the end).
+
+**Descriptors: identical to the US-366's** (bcdDevice 2.00, the table above, endpoint for endpoint). The Windows driver runs alt 2 on interfaces 1 and 2 again.
+
+**PCM: plain S24_3LE, 2 out; 6 in or 2 in by mixer mode.** At 44.1 kHz (the only rate in the capture) packets carry 5 or 6 frames per microframe: OUT 30/36 bytes (6 bytes per frame: 2 channels) throughout; IN 90/108 bytes (18 per frame: 6 channels) or 30/36 (2 channels). Windows used transfers of 40 packets (5 ms), not the US-366's 16.
+
+**The host picks the mixer mode** (Tascam's panel: "Mixer Mode" = Multitrack / Stereo Mixed Mode), through the 'I' wIndex 0 write, as the official kext's `Req_SetMixerMode` predicted for 0x8046 (`ploytec_vendor_request_I.md`: bypass 2 in / 2 out, else 6 in / 2 out):
+
+| t (s) | 'I' wIndex 1 | 'I' wIndex 0 read → write | PCM in |
+|---|---|---|---|
+| 0 – 25.4 | (before the capture) | | 6 ch |
+| 25.5 | 0x07 | 0x02 → **0x12** (bypass bit) | 2 ch until 34.7 |
+| 34.8 | 0x07 | 0x12 → **0x02** | 6 ch to the end |
+
+'I' wIndex 1 read 0x07 both times: unlike the US-366's front panel, it doesn't carry the mode here.
+
+**A restart (each mode change), times from its 'T':** 'T' (see below), SET_CONFIGURATION 0 then 1, 'I' wIndex 1 read, 'I' wIndex 0 read, 'I' wIndex 0 write, GET_CUR (wIndex 0) → 44100, 'I' read, GET_CUR twice, **'T' 0x7FFF**, SET_CUR 44100 to 0x81 then 0x02 (~54 ms each, as on the US-366), **'M' 64 B**. One SET_CUR pair (the US-366 got three), **no 'B' and no 'A'** (no S/PDIF on the US-1200).
+
+**'T' (0x54), new:** vendor OUT, no data, wValue a Q15 level, wIndex a target: 0x7FFF to 0x0C before the rate in Multitrack, to 0x4C in Stereo Mixed Mode (bit 6 = the mode?); later ramps to 0x0C every 8 ms (0x7FFF → 0x4FC4 → ...), 103 in the main capture and 405 in `monmix`. A volume (the line output's?) is the likely reading (?).
+
+**'M' (64 B, 32 Q15 words), written 1,326 times in the main capture (a mixer being moved):** at the 34.8 s restart
+
+    2d41 2d41 2d41 2d41 2d41 2d41 0000 0000  2d41 2d41 2d41 2d41 2d41 2d41 0000 0000
+    7fff 7fff 1040 1040 4000 4000 0000 0000  0000 0000 0000 0000 3500 0000 0000 0000
+
+Words 0-5 and 8-13 look like six input gains, left and right (0x2D41 = -9 dB, 0x5A80 = -3 dB later); words 16-21 levels (16-17 stayed 0x7FFF; 18-19 and 20-21 moved with the monitor mix); byte 56 0x35 at both restarts and 0x05 later (Tascam's "Line Outputs" = master output L-R / computer 1-2? (?)). The 25.5 s restart's block also had 0x2D41 in words 24-27.
+
+**'B' (256 B):** 24 writes, in pairs, only at 120-160 s (none at a restart), two kinds: one starting `00000000 0000 0000 00c8 01a4 5fff 3fff` and one starting `7fff 7fff 7fff 7fff 002e 0cb6 1b00 1800` (the US-366's reverb block starts `7fff ×4 0c30 1b36`). Tascam's panel has reverb, EQ and compressor: their coefficients, as the panel changes them (?). What the driver sends at attach isn't in the capture.
+
+MIDI in (0x83 bulk) ran as on the US-366 (5,842 transfers); MIDI out unused.
+
+### What Ozzy does (2026-11-22, untested on hardware)
+
+Row `TascamUS1200`, family `PLOYTEC_US3XX`, 6 in / 2 out, 44.1 / 48 / 96 kHz (44.1 seen, 96 Tascam's spec, 48 as the US-366; 88.2 left out), `OZZY_QUIRK_US1200`: Multitrack always (no probe read decides the channels), `ploytec_us1200_handshake` (common/devices/ploytec/ploytec_handshake.c): 'V', 'I' wIndex 1 and 0, selector written with bits 3-4 clear (0x12 → 0x02), GET_CUR, 'T' 0x7FFF to 0x0C, one SET_CUR pair, the 'M' block above when it changed. Stereo Mixed Mode, 'T' as a volume, and the 'B' effects are not there.
+
+Open: the attach sequence (a capture from plugging in), the other rates, whether 'T' is the line output volume, the 'M' layout, the 'B' blocks.

@@ -790,6 +790,8 @@ else
     echo
     if [[ $REPLY =~ ^[Yy]$ ]]; then
         echo "🔄 Rebooting in 5 seconds... (Ctrl+C to cancel)"
+        echo "   If it says \"/ is busy updating; waiting for lock\", macOS is still updating its"
+        echo "   kext cache with Ozzy's kext: let it finish (rebooting by hand starts the old cache)"
         sleep 5
         sudo reboot
     fi

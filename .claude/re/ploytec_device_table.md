@@ -13,7 +13,7 @@ every VID/PID the driver supports.
 |---------|-------------|------------|-------|
 | 0xFFDB  | Xone:DB4    | 24-bit Ploytec bulk | Confirmed, supported in Ozzy |
 | 0xFFD2  | Xone:DB2    | 24-bit Ploytec bulk | Confirmed, supported in Ozzy. **48 kHz only** (official plist table). fw 1.2.0: EP 0x05 interrupt, wMaxPacketSize 512 → 512 framing. Boots at 44.1k. See `ploytec_sample_rates.md`, `ploytec_bulk_devices.md` |
-| 0xFFDD  | Xone:DX     | 24-bit Ploytec bulk | Confirmed, supported in Ozzy. Special-cased in `updateAjInputSelector` |
+| 0xFFDD  | Xone:DX     | 24-bit Ploytec bulk | Confirmed, supported in Ozzy. Special-cased in `updateAjInputSelector`. Audio firmware 1.2.0 (chip 0x31) is the DX's latest (maintainer, 2026-11-22), so every DX runs it. On 10.14 / Mac mini 2012 (#101) it stopped answering any request after the restart of a rate change (SET_INTERFACE after the 120 ms quiet timed out), where the DB4 (fw 1.4.1) takes the same restart fine (2026-11-22, macOS 26); firmware or that Mac (?) |
 | 0xFF4D  | Xone:4D     | 24-bit Ploytec bulk | Confirmed, supported in Ozzy |
 | 0xFFAD  | Wizard 4    | 24-bit Ploytec, **16 in / 2 out** | In Ozzy as experimental (16-lane input, 2-lane output), untested on hardware |
 | 0xFF01  | Xone:2D     | 24-bit Ploytec (same URB sizes as DB4, #77) | In Ozzy as experimental; 6 real analog inputs, 8-ch frames |

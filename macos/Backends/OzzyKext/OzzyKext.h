@@ -40,6 +40,8 @@ private:
     void UnmapSharedMemory();
     bool ConfigureHardware();
     void CloseProviders();
+    bool StartDevice(IOService* provider);
+    void Teardown();
     IOReturn ApplySettingLocked(uint32_t id, uint32_t value);
     IOReturn RestartLocked();
     void ReleasePipes();
@@ -62,6 +64,7 @@ private:
     IOUSBHostDevice* mHostDevice = nullptr;
     KextBus* mBus = nullptr;
     struct ozzy_engine* mEngine = nullptr;
+    bool mEngineAttached = false;   // ozzy_engine_attach ran: ozzy_engine_stop has a bus to abort
     size_t mEngineSize = 0;
     volatile bool mRunning = false;   // engine started and device present
     IOLock* mSettingsLock = nullptr;  // serializes ApplySetting with itself and termination

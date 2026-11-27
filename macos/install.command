@@ -534,9 +534,9 @@ build_app() {
         mkdir -p "$cache" && curl -fsSL -o "$cache/$file.part" "$url" && mv "$cache/$file.part" "$cache/$file" ||
             rm -f "$cache/$file.part"
     fi
-    # meson patches libui-ng only when it unpacks it: a patch newer than the unpacked tree
-    # (a git pull) unpacks it again, and the build directory starts over
-    local src patch="$DIR/../apps/gui/subprojects/packagefiles/libui-ng-subproject.patch"
+    # meson lays packagefiles/libui-ng over libui-ng only when it unpacks it: an overlay newer
+    # than the unpacked tree (a git pull) unpacks it again, and the build directory starts over
+    local src patch="$DIR/../apps/gui/subprojects/packagefiles/libui-ng/meson.build"
     src="$DIR/../apps/gui/subprojects/$(sed -n 's/^directory *= *//p' "$wrap")"
     if [ -d "$src" ] && [ "$patch" -nt "$src" ]; then
         rm -rf "$src" "$gui_build"

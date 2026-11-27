@@ -1,6 +1,6 @@
 # ozzy: the settings app (ozzy_gui.c) on the shared control core and this platform's backend
 # (../control/), with libui-ng linked in statically. Meson fetches libui-ng itself at setup, at
-# the commit in subprojects/libui-ng.wrap, and applies the patch next to it.
+# the commit in subprojects/libui-ng.wrap, with its meson.build from subprojects/packagefiles.
 #
 #   meson setup apps/gui/build apps/gui && meson compile -C apps/gui/build     -> apps/gui/build/ozzy
 #   meson setup apps/gui/build-demo apps/gui -Ddemo=true                       made-up devices, no driver

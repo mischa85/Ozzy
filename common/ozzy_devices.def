@@ -217,6 +217,14 @@ OZZY_DEVICE(NumarkOmniControl, 0x15E4, 0x0074, "Numark Omni Control", PLOYTEC_IS
 #endif
 
 /*
+ * Numark DJIO driver. 0 in 4 out. Tested on hardware.
+ */
+#ifndef OZZY_DISABLE_NumarkDJIO
+OZZY_DEVICE(NumarkDJIO, 0x15E4, 0x0070, "Numark DJ|IO", PLOYTEC_ISOC, 0, 4,
+        OZZY_RATE_44K1, EXPERIMENTAL, 0, OZZY_NO_LATENCY)
+#endif
+
+/*
  * Musonik (ex-Terrasoniq) PHASE X64 USB (#93), kext 2.0.4 (PGKernelDeviceDrvPHASEX64, no plist
  * table) and Windows 2.9.34: 6 in (4 analog; lanes 5/6 a bit-exact copy of what plays on
  * out 1/2) / 4 out, 44.1-96k, M4_C1 MIDI. The kext's selector bit 0, digital in and S/PDIF

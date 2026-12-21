@@ -93,12 +93,16 @@ static void SetPortDevice(OzzyMidiPort* port, const ozzy_shared_memory* shm, uin
 	if (port->device) {
 		if (deviceName) MIDIObjectSetStringProperty(port->device, kMIDIPropertyName, deviceName);
 		if (vendorName) MIDIObjectSetStringProperty(port->device, kMIDIPropertyManufacturer, vendorName);
+		MIDIEntityRef ent = MIDIDeviceGetEntity(port->device, 0);
+		if (ent && deviceName) MIDIObjectSetStringProperty(ent, kMIDIPropertyName, deviceName);
 	} else {
 		LogOzzyMIDI("creating device: '%{public}s'", name);
 		OSStatus err = MIDIDeviceCreate(gDriverRef, deviceName, vendorName, deviceName, &port->device);
 		if (err == noErr) {
 			MIDIEntityRef ent;
-			MIDIDeviceAddEntity(port->device, CFSTR("MIDI"), false, 1, 1, &ent);
+			/* The entity takes the device's name, so its ports are "Numark V7", not "Numark V7 MIDI":
+			 * Serato ties a MIDI port to its USB device by that name */
+			MIDIDeviceAddEntity(port->device, deviceName ? deviceName : CFSTR("MIDI"), false, 1, 1, &ent);
 			port->source = MIDIEntityGetSource(ent, 0);
 			MIDIEndpointSetRefCons(MIDIEntityGetDestination(ent, 0), port, nullptr);
 			// Without this the device exists but no client sees it (only a rescan's FindDevices

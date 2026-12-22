@@ -18,6 +18,10 @@ static bool fb_submit(void *ctx, uint8_t pipe, void *buf, uint32_t size, void *x
 	struct fake_bus *fb = ctx;
 	struct fake_xfer x = { pipe, buf, size, xfer, false, NULL, 0 };
 
+	if (fb->fail_count && pipe == fb->fail_pipe) {
+		fb->fail_count--;
+		return false;
+	}
 	if (fb->trace)
 		fprintf(fb->trace, "submit %02x off=%ld size=%u xfer=%lu\n", pipe, shm_offset(fb, buf), size,
 			(unsigned long)(uintptr_t)xfer);

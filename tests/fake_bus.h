@@ -37,6 +37,8 @@ struct fake_bus {
 	unsigned int stats_changed;        /* stats_changed calls */
 	unsigned int resets;               /* reset calls (ozzy_engine_recover) */
 	bool timer_on;
+	uint8_t fail_pipe;                 /* the next @fail_count submits on this pipe are refused */
+	unsigned int fail_count;
 	uint64_t progress[OZZY_PCM_DIRS];  /* last pcm_progress */
 	bool rings;                        /* has pcm_progress (a ring platform) */
 	struct ozzy_engine *engine;        /* of the last completion: abort completes to it */

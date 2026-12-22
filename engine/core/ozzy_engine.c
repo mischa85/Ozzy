@@ -289,6 +289,8 @@ bool ozzy_engine_start(struct ozzy_engine *e)
 {
 	e->streaming = false;
 	memset(&e->report, 0, sizeof(e->report));
+	e->lost_pipe = 0;
+	e->midi_in_lost = 0;
 	if (!e->ops->start(e))
 		return false;
 	e->starts++;
@@ -314,6 +316,13 @@ uint8_t ozzy_engine_watch(struct ozzy_engine *e)
 	if (!hz)
 		return 0;
 	now = ozzy_bus_time(e->bus);
+	if (e->lost_pipe) {
+		if (e->watch_recovered && now - e->watch_recovered < hz * OZZY_WATCH_RECOVER_S)
+			return 0;
+		e->watch_recovered = now;
+		ozzy_log("pipe 0x%02x: lost a transfer, recovering the device", e->lost_pipe);
+		return e->lost_pipe;
+	}
 	for (dir = 0; dir < OZZY_PCM_DIRS; dir++) {
 		uint8_t address = e->pipe[roles[dir]].address;
 

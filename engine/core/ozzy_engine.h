@@ -244,6 +244,9 @@ struct ozzy_engine_report {
  * @sleeping:     suspended for system sleep (ozzy_engine_sleep), to start again on wake
  * @watch_start/@watch_recovered: the stall watchdog's: the bus time of the last start and of the
  *                last recovery it asked for (0: none)
+ * @lost_pipe:    a pipe that lost a transfer this run (ozzy_engine_transfer_lost; 0: none)
+ * @midi_in_lost/@midi_in_works: MIDI IN reads lost this run, and whether one has completed since
+ *                a loss was last reported (ozzy_engine_midi_in_lost)
  */
 struct ozzy_engine {
 	const struct ozzy_engine_ops *ops;
@@ -273,6 +276,9 @@ struct ozzy_engine {
 	bool sleeping;
 	uint64_t watch_start;
 	uint64_t watch_recovered;
+	volatile uint8_t lost_pipe;
+	uint8_t midi_in_lost;
+	bool midi_in_works;
 };
 
 /* Bytes to allocate for @model's engine (0 if Ozzy has none for its family) */
@@ -440,6 +446,31 @@ static inline bool ozzy_engine_streaming(const struct ozzy_engine *e)
  * times a second) or the completion path (Windows: a pipe completes while another is dead).
  */
 uint8_t ozzy_engine_watch(struct ozzy_engine *e);
+
+/*
+ * ozzy_engine_transfer_lost - The bus refused a PCM transfer on @pipe. Its place in the ring is
+ * skipped on every lap from then on, while the transfers left keep completing: the ring runs ahead
+ * of the clock and the audio stays garbled, with nothing silent for the watchdog to see. So
+ * ozzy_engine_watch reports the pipe, and the recovery queues every transfer again.
+ */
+static inline void ozzy_engine_transfer_lost(struct ozzy_engine *e, uint8_t pipe)
+{
+	e->lost_pipe = pipe;
+}
+
+/*
+ * ozzy_engine_midi_in_lost - The bus refused a MIDI IN read on @pipe, one of @reads. With the last
+ * one gone MIDI in is dead: reported as a lost transfer, but only if a read has completed since the
+ * last time, as a recovery interrupts the audio and an endpoint that never works must not cause
+ * one every OZZY_WATCH_RECOVER_S.
+ */
+static inline void ozzy_engine_midi_in_lost(struct ozzy_engine *e, uint8_t pipe, unsigned int reads)
+{
+	if (++e->midi_in_lost < reads || !e->midi_in_works)
+		return;
+	e->midi_in_works = false;
+	ozzy_engine_transfer_lost(e, pipe);
+}
 
 /*
  * ozzy_engine_recover - Bring back a device ozzy_engine_watch reported: suspend, the bus's reset

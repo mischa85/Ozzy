@@ -116,14 +116,18 @@ static void submit_pcm_out(struct ploytec_engine *pe, uint32_t t)
 	uint8_t *buffer = ozzy_engine_pcm_out_slot(&pe->base, t);
 	uint32_t size = ploytec_out_xfer_bytes(pe->out_layout, pe->out_frames);
 
-	if (!ozzy_bus_submit(pe->base.bus, EP_PCM_OUT, buffer, size, (void *)(uintptr_t)t))
+	if (!ozzy_bus_submit(pe->base.bus, EP_PCM_OUT, buffer, size, (void *)(uintptr_t)t)) {
 		ploytec_log("output submission failed (idx: %u)", t);
+		ozzy_engine_transfer_lost(&pe->base, EP_PCM_OUT);
+	}
 }
 
 static void submit_midi_in(struct ploytec_engine *pe, uint32_t slot)
 {
-	if (!ploytec_submit_midi_in(&pe->base, EP_MIDI_IN, &pe->midi, slot))
+	if (!ploytec_submit_midi_in(&pe->base, EP_MIDI_IN, &pe->midi, slot)) {
 		ploytec_log("MIDI input submission failed (slot %u)", slot);
+		ozzy_engine_midi_in_lost(&pe->base, EP_MIDI_IN, PLOYTEC_MIDI_IN_XFERS);
+	}
 }
 
 /*
@@ -293,8 +297,10 @@ static bool ploytec_start(struct ozzy_engine *e)
 	pe->in_done = 0;
 	pe->in_short_logged = false;
 	for (i = 0; i < pe->in_queue || i < pe->out_queue; i++) {
-		if (i < pe->in_queue && !ploytec_submit_pcm_in(e, EP_PCM_IN, pe->in_frames, i))
+		if (i < pe->in_queue && !ploytec_submit_pcm_in(e, EP_PCM_IN, pe->in_frames, i)) {
 			ploytec_log("input submission failed (idx: %u)", i);
+			ozzy_engine_transfer_lost(e, EP_PCM_IN);
+		}
 		if (i < pe->out_queue)
 			submit_pcm_out(pe, i);
 	}
@@ -481,9 +487,13 @@ static void ploytec_complete(struct ozzy_engine *e, uint8_t pipe, void *xfer, in
 			}
 		}
 		ploytec_decode_pcm_in(e, pe->decode, pe->in_frames, finished, status == 0 ? bytes : 0);
-		if (!ploytec_submit_pcm_in(e, EP_PCM_IN, pe->in_frames, next))
+		if (!ploytec_submit_pcm_in(e, EP_PCM_IN, pe->in_frames, next)) {
 			ploytec_log("input submission failed (idx: %u)", next);
+			ozzy_engine_transfer_lost(e, EP_PCM_IN);
+		}
 	} else if (pipe == EP_MIDI_IN) {
+		if (status == 0)
+			e->midi_in_works = true;
 		/* Only the MIDI bytes of the frame (ploytec_midi.h); the slot is the transfer's */
 		if (bytes)
 			ploytec_midi_in_to_ring(&pe->midi, shm, ploytec_midi_in_slot(e, finished),

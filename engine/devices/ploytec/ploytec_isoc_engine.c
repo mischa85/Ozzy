@@ -47,8 +47,10 @@ static void isoc_set_endpoint(struct ozzy_engine *e, enum ozzy_pipe_role role, u
 /* MIDI IN reads of the framing's transfer size (AJ::configurationDone), one slot each */
 static void submit_midi_in(struct ploytec_isoc_engine *pe, uint32_t slot)
 {
-	if (!ploytec_submit_midi_in(&pe->base, pe->midi_in_addr, &pe->midi, slot))
+	if (!ploytec_submit_midi_in(&pe->base, pe->midi_in_addr, &pe->midi, slot)) {
 		ploytec_log("isoc: MIDI input submission failed (slot %u)", slot);
+		ozzy_engine_midi_in_lost(&pe->base, pe->midi_in_addr, PLOYTEC_MIDI_IN_XFERS);
+	}
 }
 
 /* The plain frames of one OUT transfer from the attached ring (Linux: ozzy_pcm_fill_iso_out) */
@@ -139,8 +141,10 @@ static bool isoc_start(struct ozzy_engine *e)
 
 	/* 3. Transfers: PCM in, PCM out with feedback, MIDI in; MIDI out from the timer */
 	for (i = 0; i < pe->in_queue; i++)
-		if (!ploytec_submit_pcm_in(e, pe->in_addr, pe->in_frames, i))
+		if (!ploytec_submit_pcm_in(e, pe->in_addr, pe->in_frames, i)) {
 			ploytec_log("isoc: input submission failed (idx: %u)", i);
+			ozzy_engine_transfer_lost(e, pe->in_addr);
+		}
 
 	memset(&out, 0, sizeof(out));
 	out.rate = pe->sample_rate;
@@ -233,9 +237,13 @@ static void isoc_complete(struct ozzy_engine *e, uint8_t pipe, void *xfer, int s
 		if (status == 0 && bytes != ploytec_in_xfer_bytes(pe->in_frames))
 			ozzy_engine_stats_short(e, OZZY_PCM_IN);
 		ploytec_decode_pcm_in(e, pe->decode, pe->in_frames, idx, status == 0 ? bytes : 0);
-		if (!ploytec_submit_pcm_in(e, pe->in_addr, pe->in_frames, next))
+		if (!ploytec_submit_pcm_in(e, pe->in_addr, pe->in_frames, next)) {
 			ploytec_log("isoc: input submission failed (idx: %u)", next);
+			ozzy_engine_transfer_lost(e, pe->in_addr);
+		}
 	} else if (pipe == pe->midi_in_addr) {
+		if (status == 0)
+			e->midi_in_works = true;
 		if (status == 0)
 			ploytec_midi_in_to_ring(&pe->midi, shm, ploytec_midi_in_slot(e, idx),
 						bytes < PLOYTEC_MIDI_IN_SLOT ? bytes : PLOYTEC_MIDI_IN_SLOT);
